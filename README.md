@@ -1,6 +1,6 @@
 # CodeSentinel
 
-AI-powered code vulnerability scanner that analyzes code for security issues and provides remediation suggestions.
+AI-assisted code vulnerability scanner that analyzes source snippets for security flaws (OWASP/CWE), explains exploit scenarios, and suggests patched code with a side-by-side diff view.
 
 <div align="center">
 
@@ -8,24 +8,33 @@ AI-powered code vulnerability scanner that analyzes code for security issues and
 
 </div>
 
+---
+
 ## Features
 
-- **AI-Powered Analysis** - Uses Groq (Llama 3.3 70B) for intelligent vulnerability detection
-- **Ultra-Fast** - Groq provides industry-leading inference speed
-- **Free API** - Generous free tier with no credit card required
-- **Hacker Mode** - Red team perspective for aggressive security testing
-- **Demo Examples** - Pre-loaded vulnerable code samples for testing
-- **Scan History** - Automatic saving of previous scans (last 20)
-- **Auto-Save** - Code persists between sessions
-- **Diff View** - Side-by-side comparison of vulnerable and fixed code
-- **Security Score** - 0-100 scoring system
+- **AI-Powered Security Triage** — Uses Groq (`llama-3.3-70b-versatile`) for structured CWE vulnerability analysis and patch suggestions
+- **Hacker Mode** — Toggles between a strict SAST auditor persona and an adversarial Red Team perspective
+- **Pre-Loaded Demo Examples** — SQL Injection, XSS, Hardcoded Secrets, Command Injection, Path Traversal, and a Secure baseline
+- **Audit, Patch & Diff Tabs** — Review findings, copy remediated code, and compare original vs patched snippets side-by-side
+- **Local Scan History & Auto-Save** — Persists recent scans (up to 20 entries) safely in `localStorage`
+- **Automated Test Suite** — Unit and React component tests powered by Vitest + React Testing Library
+
+---
+
+## Security Model & Limitations
+
+> **Important Distinction (Demo Triage Tool vs Production SAST):**
+> - **Not a replacement for deterministic SAST:** LLM-based analysis complements—but does not replace—deterministic static analyzers (`Semgrep`, `Bandit`, `CodeQL`) and dependency scanners (`npm audit`, `Trivy`). Always verify generated patches before merging.
+> - **Client-Side API Key Handling (BYOK / Local Dev):** Because Vite injects `VITE_*` variables into the client bundle, `VITE_GROQ_API_KEY` is intended strictly for **local development or bring-your-own-key demos**. For multi-user public deployments, move API calls behind a backend proxy or serverless function so keys are never exposed in browser network requests.
+
+---
 
 ## Quick Start
 
 ### Prerequisites
 
 - Node.js 18+
-- Groq API Key (Free!)
+- Groq API Key from [console.groq.com/keys](https://console.groq.com/keys)
 
 ### Installation
 
@@ -37,71 +46,48 @@ npm install
 
 ### Configuration
 
-1. Copy the example environment file:
 ```bash
 cp .env.example .env
 ```
 
-2. Add your Groq API key to `.env`:
-```
+Set your key in `.env`:
+
+```env
 VITE_GROQ_API_KEY=your_groq_api_key_here
 ```
 
-Get your free API key from: https://console.groq.com/keys
-
-### Run Development Server
+### Run & Verify
 
 ```bash
-npm run dev
+npm run dev       # Start dev server on http://localhost:3000
+npm run typecheck # Run TypeScript compiler check
+npm test          # Run Vitest unit & component tests
+npm run build     # Build production bundle
 ```
 
-Open http://localhost:5173 in your browser.
-
-## Usage
-
-1. **Paste or upload code** - Drop a file or paste directly into the editor
-2. **Select a demo example** - Click "Demo Examples" for pre-loaded vulnerable code
-3. **Enable Hacker Mode** - Toggle for red team perspective
-4. **Scan** - Click "Scan for Vulnerabilities"
-5. **Review Results** - Check audit report, patched code, or diff view
-6. **Export** - Copy the fixed code
+---
 
 ## Demo Examples Included
 
 | Example | Language | Description |
-|---------|----------|-------------|
-| SQL Injection | Python | Direct string formatting SQL injection |
-| XSS | JavaScript | Cross-site scripting vulnerability |
-| Hardcoded Secrets | Python | API keys and passwords in source |
-| Command Injection | Python | OS command injection |
-| Path Traversal | Python | Directory traversal attack |
-| Secure Example | Python | Properly secured code |
+|---|---|---|
+| SQL Injection | Python | Unparameterized string-formatted SQL query |
+| XSS | JavaScript | Reflected HTML output without escaping |
+| Hardcoded Secrets | Python | API keys and DB credentials in source |
+| Command Injection | Python | Unsanitized input passed to `os.system` / `subprocess` |
+| Path Traversal | Python | Unvalidated filename passed to `send_from_directory` |
+| Secure Example | Python | Parameterized SQLite query baseline |
+
+---
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript
-- **Build Tool:** Vite
-- **AI:** Groq (Llama 3.3 70B)
-- **Styling:** Tailwind CSS (Cyberpunk theme)
-
-## Available Models
-
-You can change the model in `services/groqService.ts`:
-
-- `llama-3.3-70b-versatile` (Default)
-- `llama-3.1-70b-versatile`
-- `mixtral-8x7b-32768`
-
-## License
-
-MIT License
+- **Frontend:** React 19, TypeScript, Tailwind CSS
+- **Build & Test:** Vite, Vitest, React Testing Library, jsdom
+- **AI Inference:** Groq Chat Completions (`llama-3.3-70b-versatile`; optional Gemini helper in `services/geminiService.ts`)
 
 ---
 
-## Example Output
+## Author
 
-![CodeSentinel Example](Screenshot%202026-02-22%20205051.png)
-
----
-
-Built with ❤️ by [siddhanto658](https://github.com/siddhanto658)
+Built by **[siddhanto658](https://github.com/siddhanto658)** — MIT License

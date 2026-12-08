@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { analyzeCodeSecurity } from './services/groqService';
-import { AppState, AnalysisStatus, Vulnerability } from './types';
+import { AppState, AnalysisStatus, HistoryItem, SecurityReport } from './types';
 import { ShieldCheck, ShieldAlert, Loader2, Code2, Upload, ArrowRightLeft, History, ChevronDown } from './components/Icons';
 import CodeBlock from './components/CodeBlock';
 import VulnerabilityCard from './components/VulnerabilityCard';
-import { demoExamples } from './data/demoExamples';
+import { demoExamples, DemoExample } from './data/demoExamples';
 
 const INITIAL_CODE_PLACEHOLDER = `# Python Example: Insecure Login
 import sqlite3
@@ -21,6 +21,17 @@ def login(username, password):
     return user
 `;
 
+function loadSavedHistory(): HistoryItem[] {
+  try {
+    const savedHistory = localStorage.getItem('codesentinel_history');
+    if (!savedHistory) return [];
+    const parsed = JSON.parse(savedHistory);
+    return Array.isArray(parsed) ? (parsed as HistoryItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 const App: React.FC = () => {
   const [state, setState] = useState<AppState>({
     code: INITIAL_CODE_PLACEHOLDER,
@@ -35,23 +46,23 @@ const App: React.FC = () => {
   const [showDemoDropdown, setShowDemoDropdown] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [activeTab, setActiveTab] = useState<'report' | 'fix' | 'diff'>('report');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const savedCode = localStorage.getItem('codesentinel_code');
-    const savedHistory = localStorage.getItem('codesentinel_history');
-    if (savedCode) {
-      setState(prev => ({ ...prev, code: savedCode }));
-    }
-    if (savedHistory) {
-      setState(prev => ({ ...prev, history: JSON.parse(savedHistory) }));
-    }
+    const history = loadSavedHistory();
+    setState(prev => ({
+      ...prev,
+      code: savedCode ?? prev.code,
+      history
+    }));
   }, []);
 
   useEffect(() => {
     localStorage.setItem('codesentinel_code', state.code);
   }, [state.code]);
 
-  const saveToHistory = (report: any) => {
+  const saveToHistory = (report: SecurityReport) => {
     const historyItem: HistoryItem = {
       id: Date.now().toString(),
       timestamp: Date.now(),
@@ -67,7 +78,7 @@ const App: React.FC = () => {
     localStorage.setItem('codesentinel_history', JSON.stringify(newHistory));
   };
 
-  const handleDemoSelect = (demo: any) => {
+  const handleDemoSelect = (demo: DemoExample) => {
     setState(prev => ({
       ...prev,
       code: demo.code,
@@ -94,18 +105,19 @@ const App: React.FC = () => {
 
   const handleScan = async () => {
     if (!state.code.trim()) return;
-    
+
     setState(prev => ({ ...prev, status: AnalysisStatus.ANALYZING, error: null, report: null }));
-    
+
     try {
       const report = await analyzeCodeSecurity(state.code, state.hackerMode);
       setState(prev => ({ ...prev, status: AnalysisStatus.COMPLETE, report }));
       saveToHistory(report);
-    } catch (err: any) {
-      setState(prev => ({ 
-        ...prev, 
-        status: AnalysisStatus.ERROR, 
-        error: err.message || "An unexpected error occurred during analysis." 
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An unexpected error occurred during analysis.";
+      setState(prev => ({
+        ...prev,
+        status: AnalysisStatus.ERROR,
+        error: message
       }));
     }
   };
@@ -117,9 +129,9 @@ const App: React.FC = () => {
       reader.onload = (event) => {
         setState(prev => ({
           ...prev,
-          code: event.target?.result as string,
+          code: (event.target?.result as string) ?? '',
           fileName: file.name,
-          report: null, // Reset report on new file
+          report: null,
           status: AnalysisStatus.IDLE
         }));
       };
@@ -127,9 +139,17 @@ const App: React.FC = () => {
     }
   };
 
+  const handleCopyFix = async () => {
+    const text = state.report?.fixedCode ?? '';
+    if (!text || !navigator.clipboard?.writeText) return;
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   return (
     <div className="min-h-screen bg-cyber-black text-cyber-text font-sans selection:bg-cyber-accent selection:text-black">
-      
+
       {/* Header */}
       <header className="border-b border-cyber-gray bg-cyber-dark/80 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
@@ -141,10 +161,10 @@ const App: React.FC = () => {
               Code<span className="text-cyber-accent">Sentinel</span>
             </h1>
           </div>
-          
+
           <div className="flex items-center gap-4">
             <div className="relative">
-              <button 
+              <button
                 onClick={() => setShowDemoDropdown(!showDemoDropdown)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded bg-cyber-gray hover:bg-gray-700 text-xs text-white transition-colors"
               >
@@ -169,7 +189,7 @@ const App: React.FC = () => {
             </div>
 
             <div className="relative">
-              <button 
+              <button
                 onClick={() => setShowHistory(!showHistory)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded bg-cyber-gray hover:bg-gray-700 text-xs text-white transition-colors"
               >
@@ -210,9 +230,10 @@ const App: React.FC = () => {
 
             <label className="flex items-center cursor-pointer gap-2 group">
               <div className="relative">
-                <input 
-                  type="checkbox" 
-                  className="sr-only" 
+                <input
+                  type="checkbox"
+                  aria-label="Hacker Mode"
+                  className="sr-only"
                   checked={state.hackerMode}
                   onChange={(e) => setState(prev => ({ ...prev, hackerMode: e.target.checked }))}
                 />
@@ -228,7 +249,7 @@ const App: React.FC = () => {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-2 gap-8 h-[calc(100vh-4rem)]">
-        
+
         {/* Left Column: Input */}
         <div className="flex flex-col gap-4 h-full">
           <div className="flex items-center justify-between">
@@ -241,10 +262,11 @@ const App: React.FC = () => {
               </label>
             </div>
           </div>
-          
+
           <div className="flex-1 relative group">
             <div className="absolute -inset-0.5 bg-gradient-to-r from-cyber-accent to-purple-600 rounded-lg opacity-20 group-hover:opacity-40 transition duration-500 blur"></div>
             <textarea
+              aria-label="Source code editor"
               value={state.code}
               onChange={(e) => setState(prev => ({ ...prev, code: e.target.value }))}
               className="relative w-full h-full bg-cyber-dark border border-cyber-gray rounded-lg p-4 font-mono text-sm resize-none focus:outline-none focus:border-cyber-accent focus:ring-1 focus:ring-cyber-accent transition-all text-gray-300 leading-relaxed"
@@ -255,7 +277,7 @@ const App: React.FC = () => {
 
           <button
             onClick={handleScan}
-            disabled={state.status === AnalysisStatus.ANALYZING || !state.code}
+            disabled={state.status === AnalysisStatus.ANALYZING || !state.code.trim()}
             className={`w-full py-4 rounded-lg font-bold text-lg uppercase tracking-widest transition-all transform active:scale-95 flex items-center justify-center gap-3 ${
               state.status === AnalysisStatus.ANALYZING
                 ? 'bg-cyber-gray text-gray-400 cursor-not-allowed'
@@ -299,13 +321,13 @@ const App: React.FC = () => {
               </div>
             </div>
           )}
-          
+
           {state.status === AnalysisStatus.ERROR && (
-             <div className="flex-1 flex flex-col items-center justify-center text-cyber-danger gap-4 p-8 text-center">
-                <ShieldAlert className="w-16 h-16" />
-                <h3 className="text-xl font-bold">Analysis Failed</h3>
-                <p className="text-sm opacity-80">{state.error}</p>
-             </div>
+            <div className="flex-1 flex flex-col items-center justify-center text-cyber-danger gap-4 p-8 text-center">
+              <ShieldAlert className="w-16 h-16" />
+              <h3 className="text-xl font-bold">Analysis Failed</h3>
+              <p className="text-sm opacity-80">{state.error}</p>
+            </div>
           )}
 
           {state.status === AnalysisStatus.COMPLETE && state.report && (
@@ -313,25 +335,25 @@ const App: React.FC = () => {
               {/* Report Header */}
               <div className={`p-6 border-b ${state.report.isSecure ? 'border-cyber-success/20 bg-emerald-950/10' : 'border-cyber-danger/20 bg-rose-950/10'}`}>
                 <div className="flex justify-between items-center mb-4">
-                   <div className="flex items-center gap-3">
-                     {state.report.isSecure ? (
-                       <div className="bg-cyber-success text-black p-2 rounded-lg"><ShieldCheck /></div>
-                     ) : (
-                       <div className="bg-cyber-danger text-black p-2 rounded-lg"><ShieldAlert /></div>
-                     )}
-                     <div>
-                       <h2 className={`text-2xl font-bold ${state.report.isSecure ? 'text-cyber-success' : 'text-cyber-danger'}`}>
-                         {state.report.isSecure ? 'Secure Code' : 'Vulnerabilities Detected'}
-                       </h2>
-                       <p className="text-xs text-cyber-dim font-mono uppercase tracking-wider">
-                         Security Score: <span className="text-white">{state.report.score}/100</span>
-                       </p>
-                     </div>
-                   </div>
-                   <div className="text-right">
-                      <div className="text-xs text-cyber-dim uppercase">Total Issues</div>
-                      <div className="text-2xl font-bold text-white">{state.report.vulnerabilities.length}</div>
-                   </div>
+                  <div className="flex items-center gap-3">
+                    {state.report.isSecure ? (
+                      <div className="bg-cyber-success text-black p-2 rounded-lg"><ShieldCheck /></div>
+                    ) : (
+                      <div className="bg-cyber-danger text-black p-2 rounded-lg"><ShieldAlert /></div>
+                    )}
+                    <div>
+                      <h2 className={`text-2xl font-bold ${state.report.isSecure ? 'text-cyber-success' : 'text-cyber-danger'}`}>
+                        {state.report.isSecure ? 'Secure Code' : 'Vulnerabilities Detected'}
+                      </h2>
+                      <p className="text-xs text-cyber-dim font-mono uppercase tracking-wider">
+                        Security Score: <span className="text-white">{state.report.score}/100</span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-cyber-dim uppercase">Total Issues</div>
+                    <div className="text-2xl font-bold text-white">{state.report.vulnerabilities.length}</div>
+                  </div>
                 </div>
                 <p className="text-sm text-gray-300 leading-relaxed border-l-2 border-gray-700 pl-3">
                   {state.report.summary}
@@ -340,21 +362,21 @@ const App: React.FC = () => {
 
               {/* Tabs */}
               <div className="flex border-b border-cyber-gray">
-                <button 
+                <button
                   onClick={() => setActiveTab('report')}
                   className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${activeTab === 'report' ? 'border-cyber-accent text-cyber-accent bg-cyber-accent/5' : 'border-transparent text-gray-500 hover:text-white'}`}
                 >
                   Audit Report
                 </button>
-                <button 
+                <button
                   onClick={() => setActiveTab('fix')}
                   className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${activeTab === 'fix' ? 'border-cyber-success text-cyber-success bg-cyber-success/5' : 'border-transparent text-gray-500 hover:text-white'}`}
                 >
                   Patched Code
                 </button>
-                <button 
-                   onClick={() => setActiveTab('diff')}
-                   className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${activeTab === 'diff' ? 'border-blue-400 text-blue-400 bg-blue-400/5' : 'border-transparent text-gray-500 hover:text-white'}`}
+                <button
+                  onClick={() => setActiveTab('diff')}
+                  className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${activeTab === 'diff' ? 'border-blue-400 text-blue-400 bg-blue-400/5' : 'border-transparent text-gray-500 hover:text-white'}`}
                 >
                   Diff View
                 </button>
@@ -364,29 +386,29 @@ const App: React.FC = () => {
               <div className="flex-1 overflow-y-auto p-6 scrollbar-hide">
                 {activeTab === 'report' && (
                   <div className="space-y-4">
-                     {state.report.vulnerabilities.length === 0 ? (
-                       <div className="text-center py-10 opacity-50">
-                          <ShieldCheck className="w-16 h-16 mx-auto mb-4 text-cyber-success" />
-                          <p>No evident security flaws found.</p>
-                       </div>
-                     ) : (
-                       state.report.vulnerabilities.map((vuln, idx) => (
-                         <VulnerabilityCard key={idx} vuln={vuln} hackerMode={state.hackerMode} />
-                       ))
-                     )}
+                    {state.report.vulnerabilities.length === 0 ? (
+                      <div className="text-center py-10 opacity-50">
+                        <ShieldCheck className="w-16 h-16 mx-auto mb-4 text-cyber-success" />
+                        <p>No evident security flaws found.</p>
+                      </div>
+                    ) : (
+                      state.report.vulnerabilities.map((vuln, idx) => (
+                        <VulnerabilityCard key={idx} vuln={vuln} hackerMode={state.hackerMode} />
+                      ))
+                    )}
                   </div>
                 )}
-                
+
                 {activeTab === 'fix' && (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between mb-2">
-                       <h3 className="text-sm text-cyber-success uppercase font-bold tracking-widest">Remediation</h3>
-                       <button 
-                         onClick={() => navigator.clipboard.writeText(state.report?.fixedCode || '')}
-                         className="text-xs bg-cyber-gray hover:bg-gray-700 px-3 py-1 rounded text-white transition-colors"
-                       >
-                         Copy Code
-                       </button>
+                      <h3 className="text-sm text-cyber-success uppercase font-bold tracking-widest">Remediation</h3>
+                      <button
+                        onClick={handleCopyFix}
+                        className="text-xs bg-cyber-gray hover:bg-gray-700 px-3 py-1 rounded text-white transition-colors"
+                      >
+                        {copied ? 'Copied!' : 'Copy Code'}
+                      </button>
                     </div>
                     <CodeBlock code={state.report.fixedCode} label="Patched" variant="secure" />
                   </div>
@@ -400,9 +422,8 @@ const App: React.FC = () => {
                         <pre>{state.code}</pre>
                       </div>
                     </div>
-                     {/* Mobile arrow */}
                     <div className="md:hidden flex justify-center text-gray-500"><ArrowRightLeft className="rotate-90" /></div>
-                    
+
                     <div className="space-y-2">
                       <div className="text-xs text-cyber-success font-bold uppercase tracking-wider text-center bg-cyber-success/10 py-1 rounded">Fixed (Secure)</div>
                       <div className="text-[10px] sm:text-xs overflow-auto h-[500px] bg-emerald-950/10 border border-cyber-success/30 rounded p-2 font-mono text-gray-300">
